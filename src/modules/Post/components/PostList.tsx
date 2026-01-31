@@ -5,9 +5,11 @@ import styles from "./posts-list.module.css";
 import { usePosts } from "@/src/modules/Post/hooks/usePosts";
 import { EntryWindowPageComponents } from "@/src/ui";
 import { Post } from "@/src/shared/types/Post";
+import { useQueryClient } from "@tanstack/react-query";
 
 const PostList = () => {
-  const { posts, config, remove, update } = usePosts();
+  const queryClient = useQueryClient();
+  const { posts, config, remove, removeWithError, update } = usePosts();
 
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editTitle, setEditTitle] = useState("");
@@ -30,17 +32,28 @@ const PostList = () => {
     setEditBody("");
   };
 
-  useEffect(() => {
-    console.log(posts, config.hasNextPage, config.isFetching);
-  }, []);
+  const cancelQueries = () => queryClient.cancelQueries();
+  const removeQuieries = () => queryClient.removeQueries();
+  const refetchQuieries = () => queryClient.refetchQueries();
+  const invalidateQuieries = () => queryClient.invalidateQueries();
 
   return (
     <div className={styles.container}>
       <div className={styles.header}>
         <h1 className={styles.title}>Посты</h1>
         <div className={styles.controls}>
-          <button className={styles.controlBtn}>Фильтр</button>
-          <button className={styles.controlBtn}>Сортировка</button>
+          <button className={styles.controlBtn} onClick={cancelQueries}>
+            Cancel Quieries
+          </button>
+          <button className={styles.controlBtn} onClick={removeQuieries}>
+            Remove Quieries
+          </button>
+          <button className={styles.controlBtn} onClick={refetchQuieries}>
+            Refetch Quieries
+          </button>
+          <button className={styles.controlBtn} onClick={invalidateQuieries}>
+            Invalidate Quieries
+          </button>
         </div>
       </div>
 
@@ -94,6 +107,12 @@ const PostList = () => {
                     className={styles.btnDelete}
                   >
                     Удалить
+                  </button>
+                  <button
+                    onClick={() => removeWithError(post.id)}
+                    className={styles.btnDelete}
+                  >
+                    Удалить с ошибкой
                   </button>
                 </div>
               </>

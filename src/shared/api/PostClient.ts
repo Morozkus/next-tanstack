@@ -61,8 +61,12 @@ const PostClient = () => ({
     return response.json()
   },
 
-  updateWithError: async (id: number, data: UpdatePostDto): Promise<Post> => {
-    throw new Error('Failed to update post')
+  deleteWithError: (id: number): Promise<void> => {
+    return new Promise((resolve, reject) => {
+      setTimeout(() => {
+        reject(new Error('Failed to delete post'))
+      }, 1000)
+    })
   },
 
   delete: async (id: number): Promise<void> => {

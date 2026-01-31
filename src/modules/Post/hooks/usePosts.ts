@@ -1,6 +1,6 @@
 import { postClient } from "@/src/shared/api/PostClient"
 import { Post } from "@/src/shared/types/Post"
-import { useMutation, useQueryClient, useSuspenseInfiniteQuery, useSuspenseQuery } from "@tanstack/react-query"
+import { InfiniteData, QueryClient, useMutation, useQueryClient, useSuspenseInfiniteQuery, useSuspenseQuery } from "@tanstack/react-query"
 
 const queryKey = ["posts", "infinite"]
 
@@ -15,44 +15,101 @@ export const usePosts = () => {
             if (lastPage.length === 0) return undefined
             
             return param + 1
-        }
+        },
     })
 
     const invalidate = () => queryClient.invalidateQueries<string[]>({ queryKey })
 
     const updateMutation = useMutation({
-        mutationFn: ({ updatedPost }: { updatedPost: Post }) => postClient.update(updatedPost.id, updatedPost),
-        onMutate: async ({updatedPost}, context) => {
-    
-        await context.client.cancelQueries({ queryKey })
+        mutationFn: ({ updatedPost }: { updatedPost: Post }) => 
+            postClient.update(updatedPost.id, updatedPost),
+        
+        onMutate: async ({ updatedPost }) => {
+            await queryClient.cancelQueries({ queryKey })
 
-        const previousPosts = context.client.getQueryData<Post[]>(queryKey)
+            const previousData = queryClient.getQueryData<InfiniteData<Post[]>>(queryKey)
 
-        context.client.setQueryData<Post[]>(queryKey, (old) => old?.map((post) => post.id === updatedPost.id ? updatedPost : post))
+            queryClient.setQueryData<InfiniteData<Post[]>>(queryKey, (old) => {
+                if (!old) return old
+                
+                return {
+                    ...old,
+                    pages: old.pages.map((page) =>
+                        page.map((post) => 
+                            post.id === updatedPost.id ? updatedPost : post
+                        )
+                    ),
+                }
+            })
 
-        return { previousPosts }
-    },
-    onError: (_, __, onMutateResult, context) => {
-        context.client.setQueryData(['todos'], onMutateResult?.previousPosts)
-    },
+            return { previousData }
+        },
+        
+        onError: (_, __, context) => {
+            if (context?.previousData) {
+                queryClient.setQueryData(queryKey, context.previousData)
+            }
+        },
     })
 
     const deleteMutation = useMutation({
-    mutationFn: (id: number) => postClient.delete(id),
-    onMutate: async (removingPostId, context) => {
-    
-        await context.client.cancelQueries({ queryKey })
+        mutationFn: (id: number) => postClient.delete(id),
+        
+        onMutate: async (removingPostId) => {
+            await queryClient.cancelQueries({ queryKey })
 
-        const previousPosts = context.client.getQueryData<Post[]>(queryKey)
+            const previousData = queryClient.getQueryData<InfiniteData<Post[]>>(queryKey)
 
-        context.client.setQueryData<Post[]>(queryKey, (old) => old?.filter((post) => post.id !== removingPostId))
+            queryClient.setQueryData<InfiniteData<Post[]>>(queryKey, (old) => {
+                if (!old) return old
+                
+                return {
+                    ...old,
+                    pages: old.pages.map((page) =>
+                        page.filter((post) => post.id !== removingPostId)
+                    ),
+                }
+            })
 
-        return { previousPosts }
-    },
-    onError: (_, __, onMutateResult, context) => {
-        context.client.setQueryData(['todos'], onMutateResult?.previousPosts)
-    },
+            return { previousData }
+        },
+        
+        onError: (_, __, context) => {
+            if (context?.previousData) {
+                queryClient.setQueryData(queryKey, context.previousData)
+            }
+        },
     })
+
+    const deleteMutationWithError = useMutation({
+        mutationFn: (id: number) => postClient.deleteWithError(id),
+        
+        onMutate: async (removingPostId) => {
+            await queryClient.cancelQueries({ queryKey })
+
+            const previousData = queryClient.getQueryData<InfiniteData<Post[]>>(queryKey)
+
+            queryClient.setQueryData<InfiniteData<Post[]>>(queryKey, (old) => {
+                if (!old) return old
+                
+                return {
+                    ...old,
+                    pages: old.pages.map((page) =>
+                        page.filter((post) => post.id !== removingPostId)
+                    ),
+                }
+            })
+
+            return { previousData }
+        },
+        
+        onError: (_, __, context) => {
+            if (context?.previousData) {
+                queryClient.setQueryData(queryKey, context.previousData)
+            }
+        },
+    })
+
     if (error) throw error
 
     return {
@@ -62,5 +119,14 @@ export const usePosts = () => {
         invalidate,
         update: updateMutation.mutate,
         remove: deleteMutation.mutate,
+        removeWithError: deleteMutationWithError.mutate
     }
+}
+
+export const prefetchInfinitePosts = (queryClient: QueryClient) => {
+    return queryClient.prefetchInfiniteQuery({
+    queryKey: ['posts', 'infinite'],
+    queryFn: ({ pageParam }) => postClient.getAll(pageParam),
+    initialPageParam: 1,
+  })
 }
